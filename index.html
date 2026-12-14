@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生活費分配器</title>
+<meta name="claude:search" content="學生每月生活費分配工具：用基因演算法把預算分到餐費、交通、娛樂、日用品與儲蓄，並依實際記帳即時算出今天還能花多少；匯入過去的記帳 CSV 會參考個人花錢習慣。白底黑字搭配朱紅色重點，有每日預算曲線、GA 收斂圖、方法比較表與吃土機率模擬。開頭有新手三步驟說明，每個區塊都附白話解釋。類似信封理財、預算 App 或記帳本。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+/* VOICE work: a money tool a student opens every day, newspaper-desk calm
+   IDEA a monthly pay envelope: one sum split into five envelopes, then spent down day by day
+   PICTURE the daily budget curve for this month, today's allowance as the big figure above it
+   COLOUR white / near-black, vermilion #ff4a1c for today and the GA result; night on #120d0b
+   TYPE Sofia Sans Condensed 800 for figures + Noto Sans TC for text
+   LAYOUT title and today's figures across the top, curve full width beneath; then two-column bands; stacks below 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#161311,#f3eeea);--mut:light-dark(#6d6560,#a99f98);--line:light-dark(#e6e1dd,#2d2521);--panel:light-dark(#f7f4f2,#1c1512);--acc:#ff4a1c;--acc2:light-dark(#c9330f,#ff7a55)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.band+.band{border-top:1px solid var(--line)}
+.hero{background:var(--panel)}
+h1,h2{font-weight:900;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:clamp(22px,2.6vw,28px);margin-bottom:6px}
+.lede{color:var(--mut);margin:6px 0 0;max-width:62ch}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px 40px}
+.figs{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:flex-end}
+.fig-n{font-family:"Sofia Sans Condensed","Noto Sans TC",sans-serif;font-weight:800;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big{font-size:clamp(56px,9vw,92px);color:var(--acc)}
+.mid{font-size:clamp(28px,3.6vw,40px)}
+.cap{font-size:14px;color:var(--mut);display:block;margin-bottom:4px}
+.fig{position:relative;min-height:340px;margin-top:20px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig.sm{min-height:230px}
+svg text{font-size:13px;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.hero svg text{stroke:var(--panel)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;background:currentColor}
+.grid2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:28px 48px;margin-top:22px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+label{font-size:14px;color:var(--mut)}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{background:var(--bg);border:1px solid color-mix(in srgb,var(--ink) 25%,transparent);border-radius:6px;padding:9px 10px;min-height:44px;width:100%}
+input::placeholder{color:var(--mut);opacity:1}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{min-height:44px;border-radius:6px;border:1px solid var(--ink);background:transparent;padding:0 16px;cursor:pointer;white-space:nowrap}
+button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+button.go{background:var(--ink);color:var(--bg)}
+button.go:hover{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.field{display:grid;gap:4px;flex:1 1 120px}
+.cats{display:grid;gap:10px;margin:14px 0}
+.cat{display:grid;grid-template-columns:5.5em minmax(0,1fr) minmax(0,1.3fr);gap:10px;align-items:center}
+.cat b{font-weight:700;display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+input[type=range]{accent-color:var(--acc);padding:0;border:0;background:transparent}
+.rng{display:grid;grid-template-columns:minmax(0,1fr) 2.6em;align-items:center;gap:6px;font-size:14px;color:var(--mut)}
+.alloc{display:grid;gap:12px}
+.ar{display:grid;grid-template-columns:4.5em minmax(0,1fr) 5.2em;gap:10px;align-items:center}
+.track{position:relative;height:26px;background:color-mix(in srgb,var(--ink) 6%,transparent);border-radius:3px}
+.track>span{position:absolute;inset:0 auto 0 0;border-radius:3px;transition:width .4s}
+.track>em{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin:10px 0 0}
+.status{font-size:14px;color:var(--mut);min-height:1.5em}
+.chip{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc2);white-space:nowrap}
+.chip.ok{background:color-mix(in srgb,#3a9a6a 18%,transparent);color:light-dark(#22704a,#7fd1a5)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-weight:500;color:var(--mut);font-size:14px}
+td.num,th.num{text-align:right}
+tr.best td{font-weight:700}
+.scroll{overflow-x:auto;max-height:420px;overflow-y:auto}
+.del{min-height:34px;padding:0 10px;border-color:var(--line);color:var(--mut)}
+.usage{display:grid;gap:14px;margin-top:4px}
+.ur{display:grid;gap:4px}
+.ur div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.over{color:var(--acc2);font-weight:700}
+.mc{display:grid;gap:12px;margin-top:8px}
+.mr{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.6em;gap:10px;align-items:center}
+details{margin-top:14px}
+.quick{margin-top:22px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.qhead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.qhead b{font-size:18px;font-weight:900}
+.qcats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;border:0;padding:0}
+.qcats label{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:99px;cursor:pointer;color:var(--ink);font-size:15px}
+.qcats input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
+.qcats label:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.qcats label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+.qrow{display:grid;grid-template-columns:minmax(0,14em) auto;gap:8px;margin-top:10px;justify-content:start}
+.qpre{display:flex;flex-wrap:wrap;gap:8px;margin-top:0;align-items:center;font-size:14px;color:var(--mut)}
+.qpre button{min-height:44px;padding:0 16px;font-size:17px;font-variant-numeric:tabular-nums}
+.undo{min-height:30px;padding:0 10px;font-size:14px;margin-left:8px}
+.memo{color:var(--mut);font-size:13px;margin-left:6px}
+summary{cursor:pointer;color:var(--mut);font-size:14px;min-height:32px}
+footer{font-size:14px;color:var(--mut)}
+.guide{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:22px}
+.guide h3{margin:0 0 10px;font-size:18px;font-weight:900}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:12px 24px;margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;font-size:15px}
+.steps li::before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:700;display:grid;place-items:center}
+.steps a{color:inherit}
+.guide .row{margin-top:12px}
+.help{font-size:14px;color:var(--mut);margin:4px 0 0}
+.howto{font-size:15px;color:var(--mut);margin-top:12px;max-width:80ch}
+.howto b{color:var(--ink)}
+.sampleBar{margin-bottom:0;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-top:14px;font-size:15px}
+.ttl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.tag{font-size:14px;font-weight:700;color:var(--mut);display:block;margin-bottom:4px}
+details.why{margin-top:12px}
+details.why p{font-size:15px;color:var(--mut);margin:6px 0 0;max-width:75ch}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.qrow{grid-template-columns:minmax(0,1fr) auto}.mr{grid-template-columns:minmax(0,1fr) 3.6em}.mr b{grid-column:1/-1}.cat{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.cat b{grid-column:1/-1}.cat.hd{display:none}.fig{min-height:280px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mut)}}
+@media(prefers-reduced-motion:reduce){.track>span{transition:none}}
+</style>
+</head>
+<body>
+<section class="band hero"><div class="wrap">
+  <div class="guide" id="guide">
+    <h3>第一次使用？只要兩件事</h3>
+    <ol class="steps">
+      <li><span><b>填每月生活費</b>（在下面「這個月的分配」），電腦會自動幫你分到各類別。</span></li>
+      <li><span><b>花了錢就記一筆</b>：選類別、點常用金額，或打金額按「記下」。之後每天看「今天還能花」就好。</span></li>
+    </ol>
+    <div class="row"><button type="button" class="go" id="guideOk">知道了</button></div>
+  </div>
+  <div class="top">
+    <div>
+      <h1 id="title">這個月的生活費</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div class="figs">
+      <div><span class="cap">今天還能花</span><span class="fig-n big" id="today">—</span><span class="cap" id="todayNote" style="margin:6px 0 0;max-width:22em"></span></div>
+      <div><span class="cap">這個月還能花</span><span class="fig-n mid" id="left">—</span></div>
+      <div><span class="cap">剩下天數</span><span class="fig-n mid" id="days">—</span></div>
+    </div>
+  </div>
+  <form class="quick" id="quick" aria-labelledby="qTitle">
+    <div class="qhead"><b id="qTitle">花了錢？記一筆</b><span class="cap" id="qToday" style="margin:0"></span></div>
+    <fieldset class="qcats" id="qCats"><legend class="cap" style="position:absolute;width:1px;height:1px;overflow:hidden">類別</legend></fieldset>
+    <div class="qpre" id="qPre"></div>
+    <div class="qrow">
+      <input id="qAmt" type="number" inputmode="numeric" min="1" placeholder="其他金額（元）" aria-label="金額（元）">
+      <button class="go" type="submit">記下</button>
+    </div>
+    <p class="status" id="qStatus" role="status" style="margin:8px 0 0"></p>
+  </form>
+  <div class="sampleBar" id="sampleNote"><span>現在顯示的是<b>範例資料</b>。記下第一筆自己的花費時會自動清除。</span><button type="button" id="clearSample">清除範例</button></div>
+  <div class="fig" id="curveBox"><svg id="curve" role="img" aria-label="每日預算曲線"></svg></div>
+  <div class="legend">
+    <span><i style="height:10px;background:color-mix(in srgb,var(--ink) 18%,transparent)"></i>每天實際花的</span>
+    <span style="color:var(--acc)"><i></i>每天可花（花多了會自動變少）</span>
+    <span style="color:var(--acc)"><i style="background:repeating-linear-gradient(90deg,var(--acc) 0 4px,transparent 4px 7px)"></i>之後每天可花</span>
+    <span style="color:var(--ink)"><i></i>月初平均分（對照）</span>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <h2 id="plan">這個月的分配</h2>
+  <div class="grid2">
+    <form class="panel" id="setup">
+      <div class="field"><label for="budget">每月生活費（元）</label><input id="budget" type="number" min="1000" step="500" inputmode="numeric"><p class="help">家裡給的 + 打工收入。空著先用 15,000 示範，改了會自動重新分配。</p></div>
+      <p class="status" id="gaStatus" style="margin:10px 0 0"></p>
+      <details><summary>進階設定（可不用動）</summary>
+        <div class="field" style="margin-top:10px"><label for="weekend">週末每天多花（%）</label><input id="weekend" type="number" min="0" max="100" step="10" inputmode="numeric"><p class="help">30 代表週末每天可以比平日多花 30%。</p></div>
+        <div class="cats" id="cats"></div>
+        <p class="help" style="margin:-4px 0 12px"><b>最少要花</b>：這類每月至少需要的錢。<b>重視程度</b>：往右拉代表多的錢想多放在這一類。空著（灰色 0）就用建議值；想改再打字。</p>
+        <p class="help" id="histNote" style="margin:12px 0"></p>
+        <button type="button" id="reset">恢復預設</button>
+      </details>
+    </form>
+    <div>
+      <p class="note" id="planNote" style="color:var(--ink);font-size:15px;margin:0 0 12px"></p>
+      <div class="usage" id="usage"></div>
+      <p class="note">每條是這類這個月分到的錢，長條是已經用掉的。交通和儲蓄建議月初就先處理（買好月票、先轉帳存起來）。</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <details id="log"><summary style="font-size:17px;color:var(--ink);font-weight:700">記帳紀錄：補記其他天、刪除、匯入／匯出 <span id="logCount" style="font-weight:400;color:var(--mut)"></span></summary>
+    <form class="panel" id="addForm" style="margin-top:12px">
+      <div class="row">
+        <div class="field"><label for="eDate">日期</label><input id="eDate" type="date" required></div>
+        <div class="field"><label for="eCat">類別</label><select id="eCat"></select></div>
+        <div class="field"><label for="eAmt">金額</label><input id="eAmt" type="number" min="1" inputmode="numeric" required></div>
+        <div class="field"><label for="eNote">備註</label><input id="eNote" type="text" maxlength="20" placeholder="可不填"></div>
+        <button class="go" type="submit">補記</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label class="field" style="flex:2 1 200px">匯入記帳 App 的 CSV（date, category, amount）<input id="csv" type="file" accept=".csv,text/csv"></label>
+        <button type="button" id="copyCsv">複製全部紀錄</button>
+        <button type="button" id="clearAll">清空本月</button>
+      </div>
+      <p class="status" id="ioStatus"></p>
+    </form>
+    <div class="scroll" style="margin-top:14px"><table class="stack"><thead><tr><th>日期</th><th>類別／備註</th><th class="num">金額</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+  </details>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <details id="study"><summary style="font-size:17px;color:var(--ink);font-weight:700">專題說明：電腦怎麼算出分配、跟其他方法比較</summary>
+    <div class="grid2">
+      <div>
+        <h2 style="font-size:20px">GA 建議的分配</h2>
+        <div class="alloc" id="alloc"></div>
+        <p class="note">黑色刻度是「最少要花」。</p>
+      </div>
+      <div>
+        <h2 style="font-size:20px">電腦是怎麼找到答案的</h2>
+        <p class="note" style="margin-top:0">電腦要同時決定：每類給多少錢、買月票還是單程票、每種活動去幾次。這些會互相影響（多出門 → 月票划算 → 省下的錢又能多出門）。電腦先隨機產生 120 種安排，每一輪留下比較好的、互相組合並稍微調整，重複 300 輪。紅線碰到虛線（逐一檢查所有組合得到的精確解）就是找到最佳答案了。</p>
+        <div class="fig sm" id="convBox"><svg id="conv" role="img" aria-label="GA 收斂過程"></svg></div>
+        <div class="legend"><span style="color:var(--acc)"><i></i>目前最好的分法（分數）</span><span style="color:var(--mut)"><i></i>所有分法的平均分數</span><span style="color:var(--ink)"><i style="background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 7px)"></i>精確解（逐一檢查）</span></div>
+        <p class="note" id="gapNote"></p>
+        <details class="why"><summary>技術細節（基因演算法）</summary>
+          <p>染色體（混合整數）＝[餐費金額, 交通方案, 日用品金額, 儲蓄金額, 各活動次數 × 4]。娛樂費 = Σ 次數 × 每次花費；交通費 = 方案固定費 + 票價 × (通勤趟數 + Σ 次數 × 2)。適應度 = 滿意度 − 超支懲罰 − 低於基本需求懲罰 − 未分配懲罰；滿意度 = Σ 權重 × ln(1 + 超過下限的錢 ÷ 尺度) + 娛樂權重 × Σ ln(1 + 次數 ÷ 尺度)，邊際效用遞減、活動多樣化較好。運算子：錦標賽選擇、BLX-α 交配（離散基因解碼時取整）、高斯突變、修復運算子、菁英保留。驗證：這個模型剛好能拆開，所以可以逐一檢查「2 種票 × 2,205 種活動組合」並用注水法解金額，得到精確解來對照；活動種類一多，組合數就指數爆炸，GA 不受影響。今天可花 =（每日預算池 − 已花）× 今天權重 ÷ 剩餘天數權重和，並保留之後每天的餐費基本額（保底機制）。</p>
+        </details>
+      </div>
+    </div>
+    <h2 id="cmpTitle" style="font-size:20px;margin-top:28px">GA 和常見分配法的比較</h2>
+    <p class="note" style="margin-top:0">「滿意度」越高越好。固定比例的分法只決定每類給多少錢，娛樂錢能去幾次就去幾次、交通錢要付得起通勤。任何一類低於「最少要花」或付不起通勤就不及格。</p>
+    <div class="scroll" style="max-height:none;margin-top:10px"><table class="stack" id="cmp"></table></div>
+    <h2 style="font-size:20px;margin-top:28px">哪種花錢方式最不會吃土？</h2>
+    <p class="note" style="margin-top:0">電腦模擬了 400 個月：月初容易亂花、偶爾有大筆開銷，而且只有 8 成時間會照建議花。「吃土」指某天想吃飯，卻連吃飯的基本費用都不夠。越低越好。</p>
+    <div class="mc" id="mc" style="max-width:640px"></div>
+    <p class="note" style="margin-top:24px">資料來源：「主計總處比例」與偏好權重的起點來自<a href="https://ws.dgbas.gov.tw/001/Upload/466/ebook/ebook_341889/pdf/full.pdf" style="color:inherit">主計總處 113 年家庭收支調查</a>第 12、14 表（全台家庭平均：餐飲 29.04%、交通及資通訊 11.51%、休閒文化教育 6.29%、衣著家具其他 9.80%，儲蓄率 23.73%），已換算成五個類別。基本需求、活動花費、單程票價為可修改的假設。</p>
+  </details>
+</div></section>
+
+<footer class="band"><div class="wrap">資料只存在這個瀏覽器，不會上傳。</div></footer>
+
+<script>
+{
+const KEY = 'ga-budget-v1';
+const COL = {'餐費':'#ff4a1c','交通':'#2f6fdf','娛樂':'#e0a400','日用品':'#3a9a6a','儲蓄':'#7a5cd0'};
+// 比例：主計總處 113 年家庭收支調查第 12、14 表換算（見 data_sources.md）；其他金額為可修改的假設
+const DEF = {v:2, budget:15000, weekend:1.3, cats:[
+  {name:'餐費',min:5400,scale:1500,daily:true,share:.3910,pref:1},
+  {name:'交通',min:0,scale:1,daily:false,share:.1550,pref:1},
+  {name:'娛樂',min:0,scale:1,daily:true,share:.0847,pref:1},
+  {name:'日用品',min:600,scale:500,daily:true,share:.1320,pref:1},
+  {name:'儲蓄',min:1500,scale:1500,daily:false,share:.2373,pref:1}],
+  trans:{commute:44, fare:25, pass:1200},
+  acts:[{name:'看電影',cost:320,trips:2,scale:1.5,max:6},{name:'朋友聚餐',cost:450,trips:2,scale:1.5,max:6},
+        {name:'KTV／桌遊',cost:380,trips:2,scale:1,max:4},{name:'運動／戶外',cost:100,trips:2,scale:2,max:8}]};
+const MAP = {'餐費':'餐費','早餐':'餐費','午餐':'餐費','晚餐':'餐費','飲料':'餐費','食物':'餐費','宵夜':'餐費','交通':'交通','捷運':'交通','公車':'交通','油錢':'交通','高鐵':'交通','計程車':'交通','娛樂':'娛樂','電影':'娛樂','遊戲':'娛樂','聚餐':'娛樂','旅遊':'娛樂','訂閱':'娛樂','日用品':'日用品','生活用品':'日用品','衛生用品':'日用品','文具':'日用品','服飾':'日用品','儲蓄':'儲蓄','存款':'儲蓄'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Math.round(n).toLocaleString('zh-TW');
+const pad = n => String(n).padStart(2,'0');
+
+const now = new Date();
+const Y = now.getFullYear(), M = now.getMonth()+1, TODAY = now.getDate();
+const N = new Date(Y, M, 0).getDate();
+const ymd = d => `${Y}-${pad(M)}-${pad(d)}`;
+
+function rng(seed){ let s = seed>>>0; return () => { s = (s + 0x6D2B79F5)>>>0; let t = s; t = Math.imul(t ^ t>>>15, t|1); t ^= t + Math.imul(t ^ t>>>7, t|61); return ((t ^ t>>>14)>>>0)/4294967296; }; }
+function gauss(r){ return Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r()); }
+
+function sampleExpenses(){
+  const r = rng(Y*100+M), out = [{d:ymd(1),c:'交通',a:1200}];
+  const items = [['餐費',.9,40,90],['餐費',.95,70,140],['餐費',.9,80,180],['餐費',.6,40,80],['娛樂',.08,100,400],['娛樂',.05,250,350],['娛樂',.07,300,700],['日用品',.12,50,300]];
+  for (let d=1; d<TODAY; d++){
+    const we = [0,6].includes(new Date(Y,M-1,d).getDay());
+    items.forEach(([c,p,lo,hi]) => { let pe = p*(we&&c==='娛樂'?1.8:1)*(d<=7?1.6:1); if (r() < Math.min(pe,1)) out.push({d:ymd(d),c,a:Math.round(lo+r()*(hi-lo))}); });
+  }
+  return out;
+}
+
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) { S = null; }
+if (!S || !S.cfg) S = {cfg:structuredClone(DEF), exp:{}, sample:true};
+if (S.cfg.v !== 2) { S.cfg = structuredClone(DEF); S.alloc = null; }  // 舊版設定換成新模型
+const monthKey = `${Y}-${pad(M)}`;
+if (!S.exp[monthKey]) {
+  if (S.sample) Object.keys(S.exp).forEach(k => { delete S.exp[k]; });   // 上個月只是範例資料
+  const hasReal = Object.keys(S.exp).some(k => k < `${Y}-${pad(M)}` && S.exp[k].length);
+  if (hasReal) { S.exp[monthKey] = []; S.sample = false; } else { S.exp[monthKey] = sampleExpenses(); S.sample = true; }
+}
+// 用存在這個瀏覽器裡的過去月份，自動學習花錢習慣（最近 3 個月；匯入 CSV 的優先）
+(function autoHist(){
+  if (S.histOff || S.histSrc === 'csv' || S.sample) return;
+  const ks = Object.keys(S.exp).filter(k => k < monthKey && S.exp[k].length).sort().slice(-3); if (!ks.length) return;
+  const names = S.cfg.cats.map(x=>x.name), avg = names.map(n => ks.reduce((s,k)=>s+S.exp[k].filter(e=>e.c===n).reduce((a,e)=>a+e.a,0),0)/ks.length), tot = avg.reduce((a,b)=>a+b,0);
+  if (tot > 0) { S.hist = avg.map(v=>v/tot); S.histMonths = ks.length; S.histSrc = 'app'; }
+})();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+const exps = () => S.exp[monthKey];
+
+/* ---------- problem & GA ----------
+   染色體：[餐費, 交通方案, 日用品, 儲蓄, 各活動次數…]
+   娛樂費 = Σ 次數 × 每次花費；交通費 = 方案固定費 + 票價 × (通勤 + Σ 次數 × 來回趟數) → 類別互相影響 */
+function problem(){
+  const c = S.cfg.cats, B = +S.cfg.budget, A = S.cfg.acts, J = A.length, tr = S.cfg.trans;
+  const plans = [{name:'單程票（悠遊卡）', fixed:0, per:+tr.fare}, {name:'TPASS 月票', fixed:+tr.pass, per:0}], NP = plans.length;
+  const G = [0,2,3], CI = [0,3,4];                       // 連續基因 ↔ 類別
+  const mc = CI.map(i=>c[i].min), sc = CI.map(i=>c[i].scale), msum = mc.reduce((a,b)=>a+b,0);
+  // 權重 = 0.5 × 個人記帳占比 + 0.5 × 主計總處占比（沒有過去紀錄時只用主計總處），再乘上重視程度；交通不計滿意度
+  const shs = c.reduce((a,x)=>a+x.share,0); let base = c.map(x=>x.share/shs);
+  if (S.hist && S.hist.length===c.length) base = base.map((v,i)=> S.hist[i] > 0 ? .5*S.hist[i] + .5*v : v);
+  let w = base.map((v,i)=> i===1 ? 0 : v*c[i].pref); const ws = w.reduce((a,b)=>a+b,0) || 1; w = w.map(x=>x/ws);
+  const wc = CI.map(i=>w[i]), wE = w[2];
+  const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+  const planOf = g => clamp(Math.floor(g*NP), 0, NP-1);
+  const countsOf = x => A.map((a,j)=>clamp(Math.round(x[4+j]), 0, a.max));
+  const trips = k => +tr.commute + k.reduce((s,v,j)=>s+v*A[j].trips, 0);
+  const transCost = (p,k) => plans[p].fixed + plans[p].per*trips(k);
+  const entCost = k => k.reduce((s,v,j)=>s+v*A[j].cost, 0);
+  const entU = k => k.reduce((s,v,j)=>s+Math.log1p(v/A[j].scale), 0);
+  const amounts = x => { const k = countsOf(x); return [x[0], transCost(planOf(x[1]),k), entCost(k), x[2], x[3]]; };
+  const U = x => wE*entU(countsOf(x)) + G.reduce((s,g,i)=>s + wc[i]*Math.log1p(Math.max(0,x[g]-mc[i])/sc[i]), 0);
+  const F = x => { const a = amounts(x), t = a.reduce((s,v)=>s+v,0);
+    const over = Math.max(0,t-B)/B, below = CI.reduce((s,ci,i)=>s+Math.max(0,mc[i]-a[ci])/Math.max(mc[i],1),0), un = Math.max(0,B-t)/B;
+    return U(x) - 50*over - 50*below - 2*un; };
+  const zero = A.map(()=>0), minCost = msum + Math.min(...plans.map((_,p)=>transCost(p,zero)));
+  const room = (p,k) => B - msum - transCost(p,k) - entCost(k);
+  const cheapest = k => plans.map((_,p)=>transCost(p,k)).reduce((bi,v,p,arr)=>v<arr[bi]?p:bi, 0);
+  // 修復運算子：補到基本需求；放不下時先換最便宜的交通方案、再減少最貴的活動；最後等比例縮小連續類別的超出部分
+  const repair = x => { const y = x.slice(); y[1] = clamp(y[1],0,1-1e-9); const k = countsOf(y);
+    G.forEach((g,i)=>{ y[g] = Math.max(y[g], mc[i]); });
+    for (let it=0; it<60 && room(planOf(y[1]),k) < 0; it++){
+      y[1] = (cheapest(k)+.5)/NP;
+      if (room(planOf(y[1]),k) < 0) { let jb = -1; k.forEach((v,j)=>{ if (v>0 && (jb<0 || A[j].cost>A[jb].cost)) jb = j; }); if (jb<0) break; k[jb]--; } }
+    k.forEach((v,j)=>{ y[4+j] = v; });
+    const R = Math.max(0, room(planOf(y[1]),k)), tot = G.reduce((s,g,i)=>s+y[g]-mc[i],0), f = tot > R ? R/Math.max(tot,1e-12) : 1;
+    G.forEach((g,i)=>{ y[g] = mc[i] + (y[g]-mc[i])*f; }); return y; };
+  // 所有活動次數組合（驗證與比較用）
+  const combos = []; (function rec(j, cur){ if (j===J) { combos.push(cur.slice()); return; } for (let v=0; v<=A[j].max; v++){ cur[j]=v; rec(j+1,cur); } })(0, []);
+  const waterfill = R => { let lo=1e-12, hi=1e6; for (let i=0;i<70;i++){ const l = Math.sqrt(lo*hi), t = wc.reduce((s,wi,q)=>s+Math.max(0,wi/l-sc[q]),0); if (t > R) lo = l; else hi = l; } return wc.map((wi,q)=>Math.max(0,wi/hi-sc[q])); };
+  // 精確解：枚舉「交通方案 × 活動組合」，連續部分用注水法
+  const exact = () => { let best = null, bu = -Infinity;
+    plans.forEach((_,p)=>combos.forEach(k=>{ const R = room(p,k); if (R < 0) return; const y = waterfill(R);
+      const u = wE*entU(k) + y.reduce((s,v,q)=>s+wc[q]*Math.log1p(v/sc[q]),0);
+      if (u > bu) { bu = u; best = [mc[0]+y[0], (p+.5)/NP, mc[1]+y[1], mc[2]+y[2], ...k]; } }));
+    return best; };
+  // 固定比例法：每類給固定金額 → 娛樂錢挑最開心的活動組合、交通錢要付得起通勤＋出門車資
+  const checkAmounts = a => { let bi = -1, bp = -1, bu = -Infinity;
+    combos.forEach((k,i)=>{ if (entCost(k) > a[2]+1e-6) return; const ps = plans.map((_,p)=>p).filter(p=>transCost(p,k) <= a[1]+1e-6); if (!ps.length) return;
+      const u = entU(k); if (u > bu) { bu = u; bi = i; bp = ps.reduce((q,p)=>transCost(p,k)<transCost(q,k)?p:q); } });
+    const transOk = bi >= 0, k = transOk ? combos[bi] : zero, p = transOk ? bp : cheapest(zero);
+    const x = [a[0], (p+.5)/NP, a[3], a[4], ...k];
+    const ok = transOk && a.reduce((s,v)=>s+v,0) <= B+1 && CI.every((ci,i)=>a[ci] >= mc[i]-1);
+    return {x, ok, transOk}; };
+  const describe = x => ({plan: plans[planOf(x[1])].name, counts: countsOf(x)});
+  return {B, m:c.map(x=>x.min), w, U, F, amounts, repair, exact, checkAmounts, describe, minCost, feasible: minCost <= B, transCost, plans, A, J, D:4+J, space: NP*combos.length, names:c.map(x=>x.name)};
+}
+
+function makeGA(P, seed){
+  const r = rng(seed), n = 120, G = 300, D = P.D, B = P.B;
+  const hi = [B, 1-1e-9, B, B, ...P.A.map(a=>a.max)], sg = [.05*B, .35, .05*B, .05*B, ...P.A.map(a=>Math.max(1,.3*a.max))];
+  let pop = Array.from({length:n}, () => { const e = [0,0,0].map(() => -Math.log(1-r())), t = e[0]+e[1]+e[2], k = .6+.4*r();
+    return [e[0]/t*B*k, r(), e[1]/t*B*k, e[2]/t*B*k, ...P.A.map(a=>Math.floor(r()*(a.max+1)))]; });
+  const hist = {best:[], mean:[]}; let g = 0, best = null, bestF = -Infinity;
+  function step(){
+    const fit = pop.map(P.F), order = fit.map((f,i)=>i).sort((a,b)=>fit[b]-fit[a]);
+    if (fit[order[0]] > bestF) { bestF = fit[order[0]]; best = pop[order[0]].slice(); }
+    hist.best.push(fit[order[0]]); hist.mean.push(fit.reduce((a,b)=>a+b,0)/n);
+    const pick = () => { let bi = Math.floor(r()*n); for (let k=1;k<3;k++){ const j = Math.floor(r()*n); if (fit[j] > fit[bi]) bi = j; } return pop[bi]; };
+    const kids = [];
+    for (let i=0;i<n;i+=2){
+      const p1 = pick(), p2 = pick(); let c1 = p1.slice(), c2 = p2.slice();
+      if (r() < .9) { c1 = []; c2 = []; for (let j=0;j<D;j++){ const lo=Math.min(p1[j],p2[j]), h=Math.max(p1[j],p2[j]), sp=(h-lo)*.3; c1.push(lo-sp+r()*(h-lo+2*sp)); c2.push(lo-sp+r()*(h-lo+2*sp)); } }
+      kids.push(c1, c2);
+    }
+    const decay = 1-.9*g/G;
+    kids.forEach((k,i) => { for (let j=0;j<D;j++){ if (r() < .2) k[j] += gauss(r)*sg[j]*decay; k[j] = Math.min(hi[j], Math.max(0, k[j])); } kids[i] = P.repair(k); });
+    kids[0] = pop[order[0]].slice(); kids[1] = pop[order[1]].slice();
+    pop = kids.slice(0,n); g++;
+  }
+  return {step, hist, get g(){return g}, G, get best(){return best}};
+}
+
+function roundAlloc(P, x){
+  const r = P.amounts(x).map(Math.round); r[4] += P.B - r.reduce((a,b)=>a+b,0); return r;
+}
+const actText = (P, k) => k.map((v,j)=>v ? `${P.A[j].name} ${v} 次` : '').filter(Boolean).join('、') || '這個月不安排';
+
+/* ---------- daily ---------- */
+function weights(){ const we = +S.cfg.weekend || 1; return Array.from({length:N}, (_,i) => [0,6].includes(new Date(Y,M-1,i+1).getDay()) ? we : 1); }
+const sumFrom = (w,d) => w.slice(d).reduce((a,b)=>a+b,0);
+function dynCap(bal, w, d, minD){
+  const cap = Math.max(bal,0)*w[d]/sumFrom(w,d), res = minD*(w.length-d-1);
+  return bal-res > 0 ? Math.max(0, Math.min(cap, bal-res)) : Math.max(0, bal/(w.length-d));
+}
+
+function daily(alloc){
+  const P = problem(), w = weights(), dailyCats = S.cfg.cats.filter(c=>c.daily).map(c=>c.name);
+  const pool = dailyCats.reduce((a,n)=>a+alloc[P.names.indexOf(n)],0);
+  const minD = P.m[P.names.indexOf('餐費')]/N;
+  const spent = Array(N).fill(0), byCat = {};
+  P.names.forEach(n=>byCat[n]=0);
+  exps().forEach(e => { const d = +e.d.slice(8,10); if (e.d.slice(0,7)!==monthKey || !(e.c in byCat)) return; if (d > TODAY) return; byCat[e.c] += e.a; if (dailyCats.includes(e.c)) spent[d-1] += e.a; });
+  const allow = [], cum = [0];
+  for (let d=0; d<N; d++) cum.push(cum[d]+spent[d]);
+  for (let d=0; d<TODAY; d++) allow.push(dynCap(pool-cum[d], w, d, minD));
+  const rem = pool - cum[TODAY-1], future = [];
+  // 之後的建議：假設從今天起每天剛好照額度花（與今天的額度用同一套公式，含保底）
+  let bal = rem;
+  // 今天若已經花得比額度多，之後的額度以實際花費扣
+  for (let d=TODAY-1; d<N; d++){ const cap = dynCap(bal, w, d, minD); future.push(cap); bal -= d===TODAY-1 ? Math.max(cap, spent[d]) : cap; }
+  const todaySpent = spent[TODAY-1], todayLeft = Math.max(0, allow[TODAY-1] - todaySpent);
+  return {pool, w, spent, allow, future, rem, left: pool - cum[TODAY], todaySpent, todayLeft, byCat, minD, staticD: w.map(x=>pool*x/w.reduce((a,b)=>a+b,0))};
+}
+
+/* ---------- charts ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function ticks(max, n){ const raw = max/n, p = 10**Math.floor(Math.log10(raw)), st = [1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw); const t=[]; for (let v=0; v<=max+1e-9; v+=st) t.push(v); return t; }
+
+let DD = null, GA_H = null, OPTF = null;
+const curve = $('curve'), conv = $('conv');
+function drawCurve(){
+  if (!DD || !curve.clientWidth) return; const W = curve.clientWidth, H = curve.clientHeight, L = 46, R = 12, T = 30, Bm = 28;
+  const iw = W-L-R, ih = H-T-Bm, bw = iw/N;
+  // 單日特別大的花費不讓整張圖被壓扁：刻度最多到建議額度的 2.5 倍，超過的長條截頂並標出金額
+  const ref = Math.max(...DD.allow, ...DD.future, ...DD.staticD), cap = ref*2.5;
+  const max = Math.max(ref, Math.min(Math.max(...DD.spent), cap))*1.1 || 1;
+  const yv = v => T + ih - Math.min(v, max)/max*ih, xc = d => L + (d+.5)*bw;
+  let h = '';
+  const tk = ticks(max, H < 300 ? 3 : 5);
+  tk.forEach(v => { h += `<line x1="${L}" x2="${W-R}" y1="${yv(v)}" y2="${yv(v)}" stroke="var(--line)"/><text x="${L-8}" y="${yv(v)+4}" text-anchor="end">${fmt(v)}</text>`; });
+  DD.spent.forEach((v,d) => { if (d <= TODAY-1 && v>0) h += `<rect x="${L+d*bw+bw*.15}" y="${yv(v)}" width="${bw*.7}" height="${ih-(yv(v)-T)}" fill="color-mix(in srgb,var(--ink) 18%,transparent)"/>` + (v > max ? `<path d="M${L+d*bw+bw*.1},${T+8}l${bw*.8},-6M${L+d*bw+bw*.1},${T+14}l${bw*.8},-6" stroke="var(--bg)" stroke-width="3"/><text x="${xc(d)}" y="${T+32}" text-anchor="middle" style="fill:var(--ink);font-weight:700">${fmt(v)}</text>` : ''); });
+  let sp = `M${L},${yv(DD.staticD[0])}`; DD.staticD.forEach((v,d)=>{ sp += `L${L+d*bw},${yv(v)}L${L+(d+1)*bw},${yv(v)}`; });
+  h += `<path d="${sp}" fill="none" stroke="var(--ink)" stroke-width="1.5"/>`;
+  h += `<path d="${DD.future.map((v,i)=>(i?'L':'M')+xc(TODAY-1+i)+','+yv(v)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="5 4" opacity=".75"/>`;
+  h += `<path d="${DD.allow.map((v,d)=>(d?'L':'M')+xc(d)+','+yv(v)).join('')}" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+  DD.allow.forEach((v,d)=>{ h += `<circle cx="${xc(d)}" cy="${yv(v)}" r="${d===TODAY-1?7:3.5}" fill="var(--acc)"/>`; });
+  const tx = xc(TODAY-1), ty = yv(DD.allow[TODAY-1]);
+  h += `<line x1="${tx}" x2="${tx}" y1="${T-6}" y2="${T+ih}" stroke="var(--acc)" stroke-dasharray="2 3"/><text x="${tx}" y="${T-12}" text-anchor="${tx > W-80 ? 'end' : tx < 80 ? 'start' : 'middle'}" style="fill:var(--acc);font-weight:700">今天 ${M}/${TODAY}</text>`;
+  const step = W < 520 ? 5 : 2;
+  for (let d=0; d<N; d++) if (d===0 || (d+1)%step===0) h += `<text x="${xc(d)}" y="${H-8}" text-anchor="middle">${d+1}</text>`;
+  curve.innerHTML = h;
+}
+function drawConv(){
+  if (!GA_H || !GA_H.best.length || !conv.clientWidth) { conv.innerHTML=''; return; }
+  const W = conv.clientWidth, H = conv.clientHeight, L = 46, R = 12, T = 12, Bm = 26, iw = W-L-R, ih = H-T-Bm;
+  const top = Math.max(OPTF, ...GA_H.best) + .05, bot = Math.min(GA_H.best[0], OPTF) - .35;
+  const x = g => L + g/299*iw, y = v => T + ih - (Math.max(bot, Math.min(top, v)) - bot)/(top-bot)*ih;
+  let h = '';
+  ticks(top-bot, 4).forEach(t => { const v = bot + t; if (v<=top) h += `<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v.toFixed(2)}</text>`; });
+  h += `<line x1="${L}" x2="${W-R}" y1="${y(OPTF)}" y2="${y(OPTF)}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
+  h += `<path d="${GA_H.mean.map((v,g)=>(g?'L':'M')+x(g)+','+y(v)).join('')}" fill="none" stroke="var(--mut)" stroke-width="1" opacity=".7"/>`;
+  h += `<path d="${GA_H.best.map((v,g)=>(g?'L':'M')+x(g)+','+y(v)).join('')}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>`;
+  [0,100,200,299].forEach(g => { h += `<text x="${x(g)}" y="${H-6}" text-anchor="middle">${g===299?'300 代':g}</text>`; });
+  conv.innerHTML = h;
+}
+const roC = new ResizeObserver(drawCurve); roC.observe(curve);
+const roG = new ResizeObserver(drawConv); roG.observe(conv);
+
+/* ---------- render ---------- */
+function renderSetup(){
+  const c = S.cfg.cats, t = S.cfg.trans;
+  // 預設值用灰色提示顯示，只有自己改過的數字才填進框裡；清空就回到預設
+  // 空格子顯示灰色的 0，也就是真的用 0；「填入建議值」會把建議的數字填回來
+  // 格子預設是空的、顯示灰色 0；空著就用建議值，只有自己改過的數字才會出現在框裡
+  const dv = (v, d) => `value="${+v === +d ? '' : v}" placeholder="0"`;
+  const setDv = (id, v, d) => { $(id).value = +v === +d ? '' : v; $(id).placeholder = '0'; };
+  setDv('budget', S.cfg.budget, DEF.budget); setDv('weekend', Math.round((S.cfg.weekend-1)*100), Math.round((DEF.weekend-1)*100));
+  const slider = i => `<div class="rng"><input id="pref${i}" type="range" min="0.3" max="2.5" step="0.1" value="${c[i].pref}" aria-label="${esc(c[i].name)}重視程度"><span id="pv${i}">${(+c[i].pref).toFixed(1)}</span></div>`;
+  const name = i => `<b><span class="dot" style="background:${COL[c[i].name]}"></span>${esc(c[i].name)}</b>`;
+  const minIn = (i, lab) => `<input id="min${i}" type="number" min="0" step="100" ${dv(c[i].min, DEF.cats[i].min)} aria-label="${esc(c[i].name)}${lab}">`;
+  $('cats').innerHTML = `<div class="cat hd" style="font-size:13px;color:var(--mut)"><span>類別</span><span>最少要花（元）</span><span>重視程度（左低 右高）</span></div>` +
+    `<div class="cat">${name(0)}${minIn(0,'最少要花')}${slider(0)}</div>` +
+    `<div class="cat">${name(3)}${minIn(3,'最少要花')}${slider(3)}</div>` +
+    `<div class="cat">${name(4)}${minIn(4,'每月至少存')}${slider(4)}</div>` +
+    `<div class="cat">${name(2)}<span class="help" style="margin:0">依下面的活動計算</span>${slider(2)}</div>` +
+    `<div class="cat">${name(1)}<span class="help" style="margin:0">必要支出，自動選最省的票</span><span></span></div>` +
+    `<div><b style="font-size:15px">交通與娛樂</b>
+      <div class="row" style="margin-top:8px">
+        <div class="field"><label for="tCommute">每月通勤趟數</label><input id="tCommute" type="number" min="0" step="2" ${dv(t.commute, DEF.trans.commute)}></div>
+        <div class="field"><label for="tFare">單程票價（元）</label><input id="tFare" type="number" min="0" step="1" ${dv(t.fare, DEF.trans.fare)}></div>
+        <div class="field"><label for="tPass">月票價格（元）</label><input id="tPass" type="number" min="0" step="10" ${dv(t.pass, DEF.trans.pass)}></div>
+      </div>
+      <p class="help">TPASS 基北北桃月票 1,200 元、30 天不限次數。出門玩的次數越多，月票越划算，電腦會自己比較。</p>
+      <div class="row" style="margin-top:8px">${S.cfg.acts.map((a,j)=>`<div class="field"><label for="act${j}">${esc(a.name)}（每次元）</label><input id="act${j}" type="number" min="0" step="10" ${dv(a.cost, DEF.acts[j].cost)}></div>`).join('')}</div>
+      <p class="help">每種活動做越多次，多一次的快樂越少，所以電腦會幫你安排得多樣一點。每次出門另算來回 2 趟車資。</p>
+    </div>`;
+  [0,2,3,4].forEach(i=>{ $('pref'+i).addEventListener('input', e => { $('pv'+i).textContent = (+e.target.value).toFixed(1); }); });
+  $('eCat').innerHTML = c.filter(x=>x.name!=='儲蓄').map(x=>`<option>${esc(x.name)}</option>`).join('');
+}
+function readSetup(){
+  const num = (id, lo, d) => { const v = +$(id).value; return Number.isFinite(v) && $(id).value !== '' ? Math.max(lo, v) : d; };
+  S.cfg.budget = num('budget', 0, DEF.budget);
+  S.cfg.weekend = 1 + Math.min(100, num('weekend', 0, Math.round((DEF.weekend-1)*100)))/100;
+  [0,3,4].forEach(i => { S.cfg.cats[i].min = num('min'+i, 0, DEF.cats[i].min); });
+  [0,2,3,4].forEach(i => { S.cfg.cats[i].pref = +$('pref'+i).value; });
+  S.cfg.trans = {commute: num('tCommute', 0, DEF.trans.commute), fare: num('tFare', 0, DEF.trans.fare), pass: num('tPass', 0, DEF.trans.pass)};
+  S.cfg.acts.forEach((a,j) => { a.cost = num('act'+j, 0, DEF.acts[j].cost); });
+}
+
+function renderAlloc(alloc, x){
+  const P = problem();
+  $('alloc').innerHTML = P.names.map((n,i)=>`<div class="ar"><b>${esc(n)}</b><div class="track"><span style="width:${alloc[i]/P.B*100}%;background:${COL[n]}"></span>${P.m[i] ? `<em style="left:${P.m[i]/P.B*100}%"></em>` : ''}</div><span class="num">${fmt(alloc[i])} 元</span></div>`).join('');
+  if (x) { const d = P.describe(x); $('planNote').innerHTML = `<b>交通：</b>${esc(d.plan)}　<b>娛樂：</b>${esc(actText(P, d.counts))}`; }
+}
+
+function renderDaily(alloc){
+  DD = daily(alloc);
+  $('today').textContent = `${fmt(DD.todayLeft)} 元`;
+  $('todayNote').textContent = DD.todaySpent > 0
+    ? (DD.left <= 0 ? `今天額度 ${fmt(DD.allow[TODAY-1])} 元，已花 ${fmt(DD.todaySpent)} 元，這個月的錢已經不夠了。` : DD.todaySpent > DD.allow[TODAY-1] ? `今天額度 ${fmt(DD.allow[TODAY-1])} 元，已花 ${fmt(DD.todaySpent)} 元，超出的部分明天起會自動攤平。` : `今天額度 ${fmt(DD.allow[TODAY-1])} 元，已記帳花了 ${fmt(DD.todaySpent)} 元。`)
+    : `今天額度 ${fmt(DD.allow[TODAY-1])} 元，還沒記今天的帳。`;
+  $('left').textContent = `${fmt(Math.max(0, DD.left))} 元`;
+  $('days').textContent = `${N-TODAY+1} 天`;
+  $('title').textContent = `${M} 月的生活費`;
+  const st = DD.staticD[TODAY-1], a = DD.allow[TODAY-1];
+  const big = exps().filter(e => +e.d.slice(8,10) <= TODAY).sort((x,y)=>y.a-x.a)[0];
+  if (DD.left <= 0) {
+    $('lede').textContent = `這個月吃飯、娛樂、日用品的錢已經用完了。` + (big && big.a > DD.pool*.3 ? `最大的一筆是 ${big.d.slice(5).replace('-','/')} 的 ${fmt(big.a)} 元，如果是記錯了，到下面「記帳紀錄」刪掉就好。` : `接下來只能動用儲蓄，或想辦法省錢。`);
+  } else if (DD.todaySpent > DD.allow[TODAY-1]) {
+    $('lede').textContent = `今天已經超過額度 ${fmt(DD.todaySpent - DD.allow[TODAY-1])} 元。沒關係，之後每天會自動少一點，把這筆攤平。`;
+  } else {
+    $('lede').textContent = a < st ? `前 ${TODAY-1} 天花得比計畫多，今天比月初固定算法（${fmt(st)} 元）少 ${fmt(st-a)} 元，月底才不會吃土。` : `目前進度比計畫省，今天比月初固定算法（${fmt(st)} 元）多 ${fmt(a-st)} 元可以花。`;
+  }
+  drawCurve();
+  const P = problem();
+  $('usage').innerHTML = P.names.map((n,i)=>{ const used = DD.byCat[n], b = alloc[i], pct = b ? used/b*100 : 0;
+    const lab = n==='儲蓄' ? `目標 ${fmt(b)} 元，月初先存` : `${fmt(used)} / ${fmt(b)} 元`;
+    return `<div class="ur"><div><b>${esc(n)}</b><span class="${pct>100?'over':''}">${lab}${pct>100?'（超支）':''}</span></div><div class="track" style="height:12px"><span style="width:${n==='儲蓄'?100:Math.min(pct,100)}%;background:${COL[n]};opacity:${n==='儲蓄'?.35:1}"></span></div></div>`; }).join('');
+}
+
+function renderList(){
+  const rows = exps().slice().sort((a,b)=>b.d.localeCompare(a.d));
+  $('list').innerHTML = rows.length ? rows.map(e=>`<tr><td data-l="日期">${esc(e.d.slice(5).replace('-','/'))}</td><td data-l="類別"><span class="dot" style="display:inline-block;background:${COL[e.c]||'#999'};margin-right:6px"></span>${esc(e.c)}${e.n ? `<span class="memo">${esc(e.n)}</span>` : ''}</td><td class="num" data-l="金額">${fmt(e.a)}</td><td><button class="del" data-i="${exps().indexOf(e)}" aria-label="刪除">刪除</button></td></tr>`).join('') : `<tr><td colspan="4" style="color:var(--mut)">本月還沒有紀錄。花了錢就在最上面「馬上記一筆」記下來。</td></tr>`;
+  $('sampleNote').style.display = S.sample ? '' : 'none';
+  $('logCount').textContent = `（本月 ${S.sample ? 0 : rows.length} 筆）`;
+}
+
+function renderCompare(alloc, best){
+  const P = problem(), B = P.B, cats = S.cfg.cats;
+  const commute = Math.min(...P.plans.map((_,p)=>P.transCost(p, P.A.map(()=>0))));
+  const need = [cats[0].min, commute, 0, cats[3].min, 0], ns = need.reduce((a,b)=>a+b,0) || 1;
+  const r532 = need.map(v=>.5*B*v/ns); r532[2] = .3*B; r532[4] = .2*B;
+  const sh = cats.map(c=>c.share), shs = sh.reduce((a,b)=>a+b,0);
+  const rows = [['平均分配', P.names.map(()=>B/5)], ['50/30/20 法則', r532], ['主計總處比例', sh.map(v=>v/shs*B)]].map(([name,a]) => {
+    const r = P.checkAmounts(a); return {name, a, u:P.U(r.x), ok:r.ok, why: r.ok ? '' : (!r.transOk ? '付不起通勤' : '低於基本需求'), d:P.describe(r.x)}; });
+  rows.push({name:'GA 最佳化', a:alloc, u:P.U(best), ok:true, why:'', d:P.describe(best)});
+  $('cmp').innerHTML = `<thead><tr><th>方法</th>${P.names.map(n=>`<th class="num">${esc(n)}</th>`).join('')}<th class="num">滿意度</th><th>安排</th><th>結果</th></tr></thead><tbody>` +
+    rows.map(r=>`<tr class="${r.name==='GA 最佳化'?'best':''}"><td data-l="方法">${r.name}</td>${r.a.map((v,i)=>`<td class="num" data-l="${esc(P.names[i])}">${fmt(v)}</td>`).join('')}<td class="num" data-l="滿意度">${r.u.toFixed(3)}</td><td data-l="安排" style="font-size:13px">${r.d.plan.startsWith('TPASS') ? '月票' : '單程'}，出門 ${r.d.counts.reduce((a,b)=>a+b,0)} 次</td><td data-l="結果"><span class="chip ${r.ok?'ok':''}">${r.ok?'符合限制':r.why}</span></td></tr>`).join('') + '</tbody>';
+  const bestOther = Math.max(...rows.slice(0,3).filter(r=>r.ok).map(r=>r.u), 0);
+  $('cmpTitle').textContent = bestOther ? `GA 的滿意度比最好的常見分配法高 ${((rows[3].u/bestOther-1)*100).toFixed(0)}%` : 'GA 和常見分配法的比較';
+}
+
+function monteCarlo(){
+  const r = rng(11), w = DD.w, pool = DD.pool, minD = DD.minD, sw = w.reduce((a,b)=>a+b,0), runs = 400;
+  const names = ['想花就花','每天固定額度','本工具（動態額度）','本工具＋保留吃飯錢'], broke = names.map(()=>0);
+  for (let k=0;k<runs;k++){
+    const des = w.map((x,d)=>{ let v = pool/sw*x*Math.exp(.35*gauss(r)); if (d<7) v*=1.3; if (r()<.05) v += (.05+.07*r())*pool; return v; });
+    names.forEach((s,si)=>{ let bal = pool, b = false;
+      for (let d=0; d<N; d++){ let sp;
+        if (si===0) sp = des[d]; else { const cap = si===1 ? pool*w[d]/sw : dynCap(bal,w,d,si===3?minD:0);
+          sp = des[d] <= cap ? des[d] : cap + .2*(des[d]-cap);
+          if (si===3) sp = Math.min(sp, Math.max(cap, bal - minD*(N-d-1))); }
+        sp = Math.min(sp, Math.max(bal,0)); if (sp < minD-1e-6 && des[d] > sp+1e-6) b = true; bal -= sp; }
+      if (b) broke[si]++; });
+  }
+  const cols = ['color-mix(in srgb,var(--ink) 35%,transparent)','var(--ink)','var(--acc2)','var(--acc)'];
+  $('mc').innerHTML = names.map((n,i)=>{ const p = broke[i]/runs*100; return `<div class="mr"><b style="font-weight:${i===3?700:500}">${n}</b><div class="track"><span style="width:${Math.max(p,.5)}%;background:${cols[i]}"></span></div><span class="num">${p.toFixed(0)}%</span></div>`; }).join('');
+}
+
+/* ---------- run ---------- */
+let running = false;
+function optimize(animate){
+  if (running) return; running = true;
+  const P = problem();
+  if (!(P.B > 0)) { running = false; $('gaStatus').innerHTML = `<span class="over">先填每月生活費，電腦就會幫你分配。</span>`; return; }
+  if (!P.feasible) { running = false; $('gaStatus').innerHTML = `<span class="over">「最少要花」加上最便宜的通勤要 ${fmt(P.minCost)} 元，已經超過每月生活費 ${fmt(P.B)} 元。請調低某幾類的「最少要花」或通勤趟數，或提高生活費，改好會自動重算。</span>`; return; }
+  const ex = P.exact(); OPTF = P.F(ex);
+  const ga = makeGA(P, 42); GA_H = ga.hist;
+  const finish = () => {
+    const alloc = roundAlloc(P, ga.best); S.alloc = alloc; S.best = ga.best; save();
+    const uo = P.U(ex), gap = uo > 0 ? Math.max(0, uo-P.U(ga.best))/uo*100 : 0;
+    $('gaStatus').textContent = `已依每月 ${fmt(P.B)} 元分配好。`;
+    $('gapNote').textContent = `本次結果：試過 300 輪，和逐一檢查全部 ${fmt(P.space)} 種交通與娛樂組合的精確解只差 ${gap.toFixed(3)}%。`;
+    renderAlloc(alloc, ga.best); renderDaily(alloc); renderCompare(alloc, ga.best); monteCarlo(); drawConv(); running = false;
+  };
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!animate || reduce) { while (ga.g < ga.G) ga.step(); finish(); return; }
+  const tick = () => { for (let k=0;k<6 && ga.g<ga.G;k++) ga.step(); $('gaStatus').textContent = `計算中…`; drawConv(); renderAlloc(roundAlloc(P, ga.best), ga.best); if (ga.g < ga.G) requestAnimationFrame(tick); else finish(); };
+  requestAnimationFrame(tick);
+}
+$('study').addEventListener('toggle', drawConv);
+const refresh = () => { if (S.alloc && S.best) { renderDaily(S.alloc); renderCompare(S.alloc, S.best); monteCarlo(); } renderList(); renderQuick(); save(); };
+
+$('setup').addEventListener('submit', e => { e.preventDefault(); readSetup(); optimize(false); });
+$('reset').addEventListener('click', () => { S.cfg = structuredClone(DEF); renderSetup(); optimize(false); });
+$('eDate').value = ymd(Math.min(TODAY, N)); $('eDate').min = ymd(1); $('eDate').max = ymd(N);
+const PRESET = {'餐費':[50,80,120,150],'娛樂':[100,320,450],'日用品':[50,100,200],'交通':[25,50]};
+const tip = n => ({'餐費':'早餐 50、午晚餐 80～150','娛樂':'電影 320、聚餐 450','日用品':'衛生紙、文具','交通':'單程票 25'})[n] || '';
+const undoMsg = (el, msg, fn) => { el.innerHTML = `${esc(msg)}<button type="button" class="undo">復原</button>`;
+  el.querySelector('.undo').addEventListener('click', () => { fn(); el.textContent = '已復原。'; }); };
+// 新增一筆（兩個表單共用）：金額特別大時先確認，記下後可以復原
+function addEntry(e, el, done){
+  const lim = Math.max(1000, 3*(DD ? DD.allow[TODAY-1] : 0));
+  if (e.a > lim && !e.sure) {
+    el.innerHTML = `<span class="over">這筆 ${fmt(e.a)} 元比平常一天的花費多很多。</span>記帳要填的是「花掉的錢」，例如午餐 120 元，不是每月生活費（生活費在「步驟 1」設定）。確定要記嗎？<button type="button" class="okBig" style="min-height:34px;margin:6px 6px 0 0">確定記下</button><button type="button" class="noBig" style="min-height:34px;margin-top:6px">取消</button>`;
+    el.querySelector('.okBig').addEventListener('click', () => addEntry({...e, sure:true}, el, done));
+    el.querySelector('.noBig').addEventListener('click', () => { el.textContent = ''; });
+    return;
+  }
+  if (S.sample) { S.exp[monthKey] = []; S.sample = false; }
+  const rec = {d:e.d, c:e.c, a:e.a}; if (e.n) rec.n = e.n;
+  exps().push(rec); S.lastCat = e.c; refresh(); if (done) done();
+  const today = e.d === ymd(TODAY), left = DD ? `，今天還能花 ${fmt(DD.todayLeft)} 元` : '';
+  undoMsg(el, `已記下 ${today ? '' : e.d.slice(5).replace('-','/') + ' '}${e.c} ${fmt(e.a)} 元${e.n ? `（${e.n}）` : ''}${today ? left : ''}。`, () => { const k = exps().indexOf(rec); if (k >= 0) exps().splice(k, 1); refresh(); });
+}
+function renderQuick(){
+  const cats = S.cfg.cats.filter(c=>c.name!=='儲蓄').map(c=>c.name);
+  if (!cats.includes(S.lastCat)) S.lastCat = cats[0];
+  const cur = S.lastCat;
+  $('qCats').querySelectorAll('label').forEach(l => l.remove());
+  $('qCats').insertAdjacentHTML('beforeend', cats.map(n=>`<label><input type="radio" name="qc" value="${esc(n)}" ${n===cur?'checked':''}><span class="dot" style="background:${COL[n]}"></span>${esc(n)}</label>`).join(''));
+  $('qPre').innerHTML = (PRESET[cur]||[]).map(v=>`<button type="button" data-v="${v}" aria-label="記下 ${v} 元">${v}</button>`).join('') + `<span>點一下就記下 · ${esc(tip(cur))}</span>`;
+  const t = exps().filter(e => e.d === ymd(TODAY) && !S.sample);
+  $('qToday').textContent = t.length ? `今天已記 ${t.length} 筆，共 ${fmt(t.reduce((a,e)=>a+e.a,0))} 元` : '今天還沒記帳';
+}
+$('qCats').addEventListener('change', e => { S.lastCat = e.target.value; save(); renderQuick(); });
+$('qPre').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  addEntry({d:ymd(TODAY), c:S.lastCat, a:+b.dataset.v}, $('qStatus')); });
+$('quick').addEventListener('submit', e => { e.preventDefault(); const a = Math.round(+$('qAmt').value);
+  if (!(a > 0)) { $('qStatus').textContent = '先輸入金額，或點一個常用金額。'; $('qAmt').focus(); return; }
+  addEntry({d:ymd(TODAY), c:S.lastCat, a}, $('qStatus'), () => { $('qAmt').value = ''; }); });
+$('addForm').addEventListener('submit', e => { e.preventDefault(); const a = Math.round(+$('eAmt').value), d = $('eDate').value;
+  if (!(a>0) || d.slice(0,7)!==monthKey) { $('ioStatus').textContent = '請輸入本月日期與正數金額。'; return; }
+  addEntry({d, c:$('eCat').value, a, n:$('eNote').value.trim()}, $('ioStatus'), () => { $('eAmt').value = ''; $('eNote').value = ''; }); });
+$('list').addEventListener('click', e => { const b = e.target.closest('.del'); if (!b) return; const i = +b.dataset.i, [rec] = exps().splice(i, 1); refresh();
+  undoMsg($('ioStatus'), `已刪除 ${rec.d.slice(5).replace('-','/')} ${rec.c} ${fmt(rec.a)} 元。`, () => { exps().splice(i, 0, rec); refresh(); }); });
+$('clearSample').addEventListener('click', () => { S.exp[monthKey] = []; S.sample = false; $('ioStatus').textContent = '範例已清除，開始記你自己的帳吧。'; refresh(); });
+const setGuide = show => { $('guide').style.display = show ? '' : 'none'; S.seenGuide = !show; save(); };
+$('guideOk').addEventListener('click', () => setGuide(false));
+setGuide(!S.seenGuide);
+$('clearAll').addEventListener('click', () => { const old = exps(), wasS = S.sample; S.exp[monthKey] = []; S.sample = false; refresh();
+  undoMsg($('ioStatus'), `已清空本月 ${old.length} 筆紀錄。`, () => { S.exp[monthKey] = old; S.sample = wasS; refresh(); }); });
+$('copyCsv').addEventListener('click', async () => { const all = Object.keys(S.exp).sort().flatMap(k=>S.exp[k]);
+  const q = s => /[",\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s;
+  const t = 'date,category,amount,note\n' + all.map(e=>`${e.d},${e.c},${e.a},${q(e.n||'')}`).join('\n');
+  try { await navigator.clipboard.writeText(t); $('ioStatus').textContent = `已複製全部 ${all.length} 筆紀錄，可以貼到試算表備份；之後匯入會參考過去月份的習慣。`; } catch(err) { $('ioStatus').textContent = '瀏覽器不允許複製。'; } });
+// 一行 CSV → 欄位（支援 "1,200" 這類加引號的值）
+const splitCSV = l => { const out = []; let cur = '', q = false;
+  for (let i=0;i<l.length;i++){ const ch = l[i];
+    if (q) { if (ch === '"' && l[i+1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch; }
+  out.push(cur); return out.map(s=>s.trim()); };
+const renderHist = () => { const n = S.histMonths||0;
+  $('histNote').innerHTML = S.hist ? `已參考你過去 ${n} 個月的記帳習慣來分配。<button type="button" id="histOff" style="min-height:32px;margin-left:6px;font-size:14px">不要參考</button>` : '匯入含過去月份的 CSV，就會參考你平常的花錢習慣來分配。';
+  const b = $('histOff'); if (b) b.addEventListener('click', () => { S.hist = null; S.histMonths = 0; S.histOff = true; renderHist(); optimize(true); }); };
+$('csv').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return;
+  const lines = (await f.text()).replace(/^﻿/,'').split(/\r?\n/).filter(l=>l.trim()); e.target.value = '';
+  if (!lines.length) { $('ioStatus').textContent = '這個檔案是空的。'; return; }
+  const head = splitCSV(lines[0]).map(s=>s.toLowerCase());
+  const di = head.indexOf('date'), ci = head.indexOf('category'), ai = head.indexOf('amount'), ni = head.indexOf('note');
+  if (di<0||ci<0||ai<0) { $('ioStatus').textContent = 'CSV 第一行需要有 date, category, amount 三個欄位名稱。'; return; }
+  let skip = 0; const out = [], past = {};
+  lines.slice(1).forEach(l => { const p = splitCSV(l); const d = (p[di]||'').replace(/\//g,'-'), c = MAP[p[ci]||''], a = Math.round(+String(p[ai]||'').replace(/[,$元\s]/g,''));
+    const m = d.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (!m || !c || !(a>0)) { skip++; return; }
+    const mk = `${m[1]}-${pad(+m[2])}`;
+    if (mk === monthKey) { const r = {d:`${mk}-${pad(+m[3])}`, c, a}, n = ni >= 0 ? (p[ni]||'').slice(0,20) : ''; if (n) r.n = n; out.push(r); }
+    else if (mk < monthKey) { (past[mk] ||= {})[c] = (past[mk][c]||0) + a; }
+    else skip++; });
+  const months = Object.values(past);
+  if (months.length) {
+    const names = S.cfg.cats.map(x=>x.name), avg = names.map(n => months.reduce((s,mo)=>s+(mo[n]||0),0)/months.length), tot = avg.reduce((a,b)=>a+b,0);
+    if (tot > 0) { S.hist = avg.map(v=>v/tot); S.histMonths = months.length; S.histSrc = 'csv'; S.histOff = false; }
+  }
+  S.exp[monthKey] = out; S.sample = false;
+  $('ioStatus').textContent = `匯入本月 ${out.length} 筆` + (months.length ? `，並用過去 ${months.length} 個月的紀錄調整分配` : '') + (skip ? `；略過 ${skip} 筆無法辨識的資料。` : '。');
+  renderHist(); renderList(); renderQuick(); save(); if (months.length) optimize(true); else refresh(); });
+let autoT = 0;
+$('setup').addEventListener('change', () => { clearTimeout(autoT); autoT = setTimeout(() => { readSetup(); optimize(false); }, 250); });
+
+renderSetup(); renderHist(); renderList(); renderQuick(); optimize(false);
+}
+</script>
+</body>
+</html>
