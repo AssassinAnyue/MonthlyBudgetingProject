@@ -139,6 +139,7 @@ details.why p{font-size:15px;color:var(--mut);margin:6px 0 0;max-width:75ch}
       <div><span class="cap">剩下天數</span><span class="fig-n mid" id="days">—</span></div>
     </div>
   </div>
+  <div class="sampleBar" id="demoBar" style="display:none;margin:18px 0 0"><span id="demoMsg"></span><button type="button" id="demoOff">回到今天</button></div>
   <form class="quick" id="quick" aria-labelledby="qTitle">
     <div class="qhead"><b id="qTitle">花了錢？記一筆</b><span class="cap" id="qToday" style="margin:0"></span></div>
     <fieldset class="qcats" id="qCats"><legend class="cap" style="position:absolute;width:1px;height:1px;overflow:hidden">類別</legend></fieldset>
@@ -216,6 +217,11 @@ details.why p{font-size:15px;color:var(--mut);margin:6px 0 0;max-width:75ch}
         <div class="fig sm" id="convBox"><svg id="conv" role="img" aria-label="GA 收斂過程"></svg></div>
         <div class="legend"><span style="color:var(--acc)"><i></i>目前最好的分法（分數）</span><span style="color:var(--mut)"><i></i>所有分法的平均分數</span><span style="color:var(--ink)"><i style="background:repeating-linear-gradient(90deg,var(--ink) 0 4px,transparent 4px 7px)"></i>精確解（逐一檢查）</span></div>
         <p class="note" id="gapNote"></p>
+        <div class="panel" style="margin-top:16px">
+          <label for="demoDay">模擬日期（展示用）：<b id="demoLbl" style="color:var(--ink)"></b></label>
+          <input id="demoDay" type="range" min="1" step="1">
+          <p class="help">拖動就能看這個月任何一天的「今天還能花」和曲線。模擬時記的帳只是暫時的，按「回到今天」就會還原。</p>
+        </div>
         <details class="why"><summary>技術細節（基因演算法）</summary>
           <p>染色體（混合整數）＝[餐費金額, 交通方案, 日用品金額, 儲蓄金額, 各活動次數 × 4]。娛樂費 = Σ 次數 × 每次花費；交通費 = 方案固定費 + 票價 × (通勤趟數 + Σ 次數 × 2)。適應度 = 滿意度 − 超支懲罰 − 低於基本需求懲罰 − 未分配懲罰；滿意度 = Σ 權重 × ln(1 + 超過下限的錢 ÷ 尺度) + 娛樂權重 × Σ ln(1 + 次數 ÷ 尺度)，邊際效用遞減、活動多樣化較好。運算子：錦標賽選擇、BLX-α 交配（離散基因解碼時取整）、高斯突變、修復運算子、菁英保留。驗證：這個模型剛好能拆開，所以可以逐一檢查「2 種票 × 2,205 種活動組合」並用注水法解金額，得到精確解來對照；活動種類一多，組合數就指數爆炸，GA 不受影響。今天可花 =（每日預算池 − 已花）× 今天權重 ÷ 剩餘天數權重和，並保留之後每天的餐費基本額（保底機制）。</p>
         </details>
@@ -227,7 +233,7 @@ details.why p{font-size:15px;color:var(--mut);margin:6px 0 0;max-width:75ch}
     <h2 style="font-size:20px;margin-top:28px">哪種花錢方式最不會吃土？</h2>
     <p class="note" style="margin-top:0">電腦模擬了 400 個月：月初容易亂花、偶爾有大筆開銷，而且只有 8 成時間會照建議花。「吃土」指某天想吃飯，卻連吃飯的基本費用都不夠。越低越好。</p>
     <div class="mc" id="mc" style="max-width:640px"></div>
-    <p class="note" style="margin-top:24px">資料來源：「主計總處比例」與偏好權重的起點來自<a href="https://ws.dgbas.gov.tw/001/Upload/466/relfile/11503/236706/114.pdf" style="color:inherit">主計總處 114 年家庭收支調查</a>表 5 與重要指標（全台家庭平均消費結構：食品飲料＋餐廳住宿 29.6%、交通及資通訊 11.4%、休閒運動文化教育 6.6%、衣著＋家具設備＋其他 9.8%，儲蓄率 23.96%），已換算成五個類別。基本需求、活動花費、單程票價為可修改的假設。</p>
+    <p class="note" style="margin-top:24px">資料來源：「主計總處比例」與偏好權重的起點來自<a href="https://ws.dgbas.gov.tw/001/Upload/466/ebook/ebook_341889/pdf/full.pdf" style="color:inherit">主計總處 113 年家庭收支調查</a>第 12、14 表（全台家庭平均：餐飲 29.04%、交通及資通訊 11.51%、休閒文化教育 6.29%、衣著家具其他 9.80%，儲蓄率 23.73%），已換算成五個類別。基本需求、活動花費、單程票價為可修改的假設。</p>
   </details>
 </div></section>
 
@@ -237,13 +243,13 @@ details.why p{font-size:15px;color:var(--mut);margin:6px 0 0;max-width:75ch}
 {
 const KEY = 'ga-budget-v1';
 const COL = {'餐費':'#ff4a1c','交通':'#2f6fdf','娛樂':'#e0a400','日用品':'#3a9a6a','儲蓄':'#7a5cd0'};
-// 比例：主計總處 114 年家庭收支調查表 5（家庭消費支出按消費型態分）與儲蓄率換算（見 data_sources.md）；其他金額為可修改的假設
+// 比例：主計總處 113 年家庭收支調查第 12、14 表換算（見 data_sources.md）；其他金額為可修改的假設
 const DEF = {v:2, budget:15000, weekend:1.3, cats:[
-  {name:'餐費',min:5400,scale:1500,daily:true,share:.3921,pref:1},
-  {name:'交通',min:0,scale:1,daily:false,share:.1510,pref:1},
-  {name:'娛樂',min:0,scale:1,daily:true,share:.0874,pref:1},
-  {name:'日用品',min:600,scale:500,daily:true,share:.1298,pref:1},
-  {name:'儲蓄',min:1500,scale:1500,daily:false,share:.2396,pref:1}],
+  {name:'餐費',min:5400,scale:1500,daily:true,share:.3910,pref:1},
+  {name:'交通',min:0,scale:1,daily:false,share:.1550,pref:1},
+  {name:'娛樂',min:0,scale:1,daily:true,share:.0847,pref:1},
+  {name:'日用品',min:600,scale:500,daily:true,share:.1320,pref:1},
+  {name:'儲蓄',min:1500,scale:1500,daily:false,share:.2373,pref:1}],
   trans:{commute:44, fare:25, pass:1200},
   acts:[{name:'看電影',cost:320,trips:2,scale:1.5,max:6},{name:'朋友聚餐',cost:450,trips:2,scale:1.5,max:6},
         {name:'KTV／桌遊',cost:380,trips:2,scale:1,max:4},{name:'運動／戶外',cost:100,trips:2,scale:2,max:8}]};
@@ -254,7 +260,8 @@ const fmt = n => Math.round(n).toLocaleString('zh-TW');
 const pad = n => String(n).padStart(2,'0');
 
 const now = new Date();
-const Y = now.getFullYear(), M = now.getMonth()+1, TODAY = now.getDate();
+const Y = now.getFullYear(), M = now.getMonth()+1, REAL = now.getDate();
+let TODAY = REAL, DEMO = null;   // DEMO：模擬日期時暫存的真實紀錄
 const N = new Date(Y, M, 0).getDate();
 const ymd = d => `${Y}-${pad(M)}-${pad(d)}`;
 
@@ -288,7 +295,7 @@ if (!S.exp[monthKey]) {
   const names = S.cfg.cats.map(x=>x.name), avg = names.map(n => ks.reduce((s,k)=>s+S.exp[k].filter(e=>e.c===n).reduce((a,e)=>a+e.a,0),0)/ks.length), tot = avg.reduce((a,b)=>a+b,0);
   if (tot > 0) { S.hist = avg.map(v=>v/tot); S.histMonths = ks.length; S.histSrc = 'app'; }
 })();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+const save = () => { if (DEMO) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
 const exps = () => S.exp[monthKey];
 
 /* ---------- problem & GA ----------
@@ -587,7 +594,26 @@ const refresh = () => { if (S.alloc && S.best) { renderDaily(S.alloc); renderCom
 
 $('setup').addEventListener('submit', e => { e.preventDefault(); readSetup(); optimize(false); });
 $('reset').addEventListener('click', () => { S.cfg = structuredClone(DEF); renderSetup(); optimize(false); });
-$('eDate').value = ymd(Math.min(TODAY, N)); $('eDate').min = ymd(1); $('eDate').max = ymd(N);
+const setDateLimits = () => { $('eDate').value = ymd(TODAY); $('eDate').min = ymd(1); $('eDate').max = ymd(TODAY); };
+setDateLimits();
+// 模擬日期：先把真實紀錄存起來，模擬期間不存檔；回到今天時還原
+function setDemo(d){
+  if (!DEMO) DEMO = {exp: structuredClone(S.exp), sample: S.sample};
+  TODAY = d; $('demoLbl').textContent = `${M}/${d}`;
+  $('demoMsg').innerHTML = `<b>模擬中：假裝今天是 ${M}/${d}</b>（展示用，記的帳不會存下來）`; $('demoBar').style.display = '';
+  setDateLimits(); refresh();
+}
+function endDemo(){
+  if (DEMO) { S.exp = DEMO.exp; S.sample = DEMO.sample; DEMO = null; }
+  TODAY = REAL; $('demoDay').value = REAL; $('demoLbl').textContent = `${M}/${REAL}（今天）`; $('demoBar').style.display = 'none';
+  setDateLimits(); refresh();
+}
+$('demoDay').max = N; $('demoDay').value = REAL; $('demoLbl').textContent = `${M}/${REAL}（今天）`;
+$('demoDay').addEventListener('input', e => { const d = +e.target.value; if (d === REAL && !DEMO) return; setDemo(d); });
+$('demoOff').addEventListener('click', endDemo);
+// 過了午夜（或換月）就重新載入，讓「今天」跟著變；模擬中不打斷
+setInterval(() => { if (!DEMO && new Date().toDateString() !== now.toDateString()) location.reload(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !DEMO && new Date().toDateString() !== now.toDateString()) location.reload(); });
 const PRESET = {'餐費':[50,80,120,150],'娛樂':[100,320,450],'日用品':[50,100,200],'交通':[25,50]};
 const tip = n => ({'餐費':'早餐 50、午晚餐 80～150','娛樂':'電影 320、聚餐 450','日用品':'衛生紙、文具','交通':'單程票 25'})[n] || '';
 const undoMsg = (el, msg, fn) => { el.innerHTML = `${esc(msg)}<button type="button" class="undo">復原</button>`;
@@ -601,7 +627,7 @@ function addEntry(e, el, done){
     el.querySelector('.noBig').addEventListener('click', () => { el.textContent = ''; });
     return;
   }
-  if (S.sample) { S.exp[monthKey] = []; S.sample = false; }
+  if (S.sample && !DEMO) { S.exp[monthKey] = []; S.sample = false; }   // 模擬時保留範例，方便展示
   const rec = {d:e.d, c:e.c, a:e.a}; if (e.n) rec.n = e.n;
   exps().push(rec); S.lastCat = e.c; refresh(); if (done) done();
   const today = e.d === ymd(TODAY), left = DD ? `，今天還能花 ${fmt(DD.todayLeft)} 元` : '';
@@ -625,6 +651,7 @@ $('quick').addEventListener('submit', e => { e.preventDefault(); const a = Math.
   addEntry({d:ymd(TODAY), c:S.lastCat, a}, $('qStatus'), () => { $('qAmt').value = ''; }); });
 $('addForm').addEventListener('submit', e => { e.preventDefault(); const a = Math.round(+$('eAmt').value), d = $('eDate').value;
   if (!(a>0) || d.slice(0,7)!==monthKey) { $('ioStatus').textContent = '請輸入本月日期與正數金額。'; return; }
+  if (d > ymd(TODAY)) { $('ioStatus').textContent = '不能記還沒到的日期，等那天再記。'; return; }
   addEntry({d, c:$('eCat').value, a, n:$('eNote').value.trim()}, $('ioStatus'), () => { $('eAmt').value = ''; $('eNote').value = ''; }); });
 $('list').addEventListener('click', e => { const b = e.target.closest('.del'); if (!b) return; const i = +b.dataset.i, [rec] = exps().splice(i, 1); refresh();
   undoMsg($('ioStatus'), `已刪除 ${rec.d.slice(5).replace('-','/')} ${rec.c} ${fmt(rec.a)} 元。`, () => { exps().splice(i, 0, rec); refresh(); }); });
